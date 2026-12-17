@@ -34,21 +34,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      # No marketplace actions: plain git + the runner's built-in Python, so the repo's
+      # "allowed actions" setting can be as strict as you like.
+      - name: Get code and private data
+        env:
+          PRIVATE_REPO: ${{ vars.PRIVATE_REPO || format('{0}/travel-hub-private', github.repository_owner) }}
+          TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+          if [ -z "$TOKEN" ]; then echo "::error::PRIVATE_REPO_TOKEN secret is missing"; exit 1; fi
+          git clone -q "https://x-access-token:${TOKEN}@github.com/${PRIVATE_REPO}.git" private \
+            || { echo "::error::Could not open the private repo: check PRIVATE_REPO_TOKEN (access to travel-hub-private, Contents read/write)"; exit 1; }
 
-      - name: Check out private data
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.PRIVATE_REPO || format('{0}/travel-hub-private', github.repository_owner) }}
-          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
-          path: private
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - run: pip install -q -r requirements.txt
+      - name: Set up Python
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Install headless browser (only if an OpenTable restaurant is active)
         run: |
