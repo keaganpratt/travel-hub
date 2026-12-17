@@ -262,7 +262,22 @@ function card(r, i) {
   } }, label);
 
   const rel = r.release || {};
-  const setRel = (k, v) => { r.release = { ...(r.release || {}) }; if (v === undefined || v === "") delete r.release[k]; else r.release[k] = v; markDirty(); };
+  // Plain-English preview of the release rule: "Next release Fri Dec 18, 9:00 AM → Thu Jan 7 opens"
+  const previewText = () => {
+    const x = r.release || {};
+    if (x.days_ahead == null || !x.time) return "";
+    const [hh, mm] = x.time.split(":").map(Number);
+    const rel0 = new Date(); rel0.setHours(hh, mm, 0, 0);
+    if (rel0 <= new Date()) rel0.setDate(rel0.getDate() + 1);
+    const opens = new Date(rel0); opens.setDate(opens.getDate() + Number(x.days_ahead));
+    const day = dt => dt.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    const t = rel0.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return `➜ Next release: ${day(rel0)} at ${t}${x.tz ? " (" + x.tz + ")" : ""}, when tables for ${day(opens)} open. `
+      + (r._mode === "any" && r.within_days == null ? `"Any day" covers every date released so far.` : "");
+  };
+  const preview = h("div", { class: "hint", style: "color:var(--ink);font-weight:600" });
+  preview.textContent = previewText();
+  const setRel =(k, v) => { r.release = { ...(r.release || {}) }; if (v === undefined || v === "") delete r.release[k]; else r.release[k] = v; markDirty(); };
   const isPage = r.platform === "page";
 
   const el = h("section", { class: "card" + (active ? "" : " inactive") },
@@ -291,14 +306,18 @@ function card(r, i) {
       h("label", { style: "flex:2" }, "Text", h("input", { value: r.text || "", placeholder: "sold out", oninput: e => set("text", e.target.value) }))) : null,
     h("details", {},
       h("summary", {}, "Release time & advanced"),
+      h("div", { class: "hint" }, "Most restaurants release one new day every day: e.g. at 9:00 AM today, the date 20 days from now becomes bookable. Enter that gap and the release time; the line below shows what it means."),
       h("div", { class: "row" },
-        h("label", {}, "New days open N days ahead", h("input", { type: "number", min: 0, value: rel.days_ahead ?? "", oninput: e => setRel("days_ahead", num(e.target.value)) })),
-        h("label", {}, "At (time)", h("input", { type: "time", value: rel.time || "", oninput: e => setRel("time", e.target.value) })),
+        h("label", {}, "Days between release and the date it opens", h("input", { type: "number", min: 0, value: rel.days_ahead ?? "", placeholder: "e.g. 20",
+          oninput: e => { setRel("days_ahead", num(e.target.value)); preview.textContent = previewText(); } })),
+        h("label", {}, "Release time", h("input", { type: "time", value: rel.time || "",
+          oninput: e => { setRel("time", e.target.value); preview.textContent = previewText(); } })),
         h("label", {}, "Time zone", h("input", { value: rel.tz || "", placeholder: "America/Chicago", oninput: e => setRel("tz", e.target.value.trim()) }))),
       h("div", { class: "row" },
         h("label", {}, "Remind me (minutes before)", h("input", { type: "number", min: 5, value: r.remind_minutes ?? "", placeholder: "30", oninput: e => set("remind_minutes", num(e.target.value)) })),
         h("label", {}, "Resy venue ID (optional)", h("input", { value: r.venue_id ?? "", oninput: e => set("venue_id", num(e.target.value)) }))),
-      h("div", { class: "hint" }, rel.note ? `Note: ${rel.note}` : "Leave blank if unknown: on Resy the watcher works it out and tells you.")),
+      preview,
+      h("div", { class: "hint" }, (rel.note ? `Source: ${rel.note}. ` : "") + "Leave blank if unknown: on Resy the watcher works it out after a few days and tells you.")),
     (r._errors || []).length ? h("div", { class: "err-text" }, r._errors.join(" · ")) : null,
   );
   return el;
