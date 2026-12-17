@@ -30,9 +30,10 @@ def main() -> int:
     for r in rcfg.get("restaurants") or []:
         if r.get("active", True) is False:
             continue
-        s = {**d, **r}
+        s = rel.effective_spec(d, r, start=today())
         days = (", ".join(str(x) for x in s["dates"]) if s.get("dates")
-                else f"any day, next {s.get('within_days', 30)}d")
+                else f"any day, next {s.get('within_days', 30)}d"
+                     + (" (matches release)" if "within_days" not in r and s.get("release") else ""))
         if s.get("days_of_week"):
             days += f" ({'/'.join(s['days_of_week'])})"
         win = s.get("time_window") or ["any", ""]

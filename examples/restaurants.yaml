@@ -6,7 +6,8 @@
 #   platform:      resy | opentable | sevenrooms | page
 #   url:           the restaurant's booking page (alerts link here)
 #   dates:         specific days to watch. Leave out for an open scan of every day...
-#   within_days:   ...up to this many days ahead (open scan only; default 30)
+#   within_days:   ...up to this many days ahead (open scan only). Leave out to match the
+#                  restaurant's release window (release.days_ahead); otherwise defaults.within_days
 #   days_of_week:  optional filter, e.g. [Fri, Sat]
 #   time_window:   ["18:00", "21:30"]  earliest and latest seating you'd take
 #   party_size:    number of guests

@@ -212,7 +212,7 @@ function renderDefaults() {
         oninput: e => { d.party_size = num(e.target.value); markDirty(); } })),
       h("label", {}, "Earliest", h("input", { type: "time", value: tw[0], oninput: e => { d.time_window = [e.target.value, (d.time_window || tw)[1]]; markDirty(); } })),
       h("label", {}, "Latest", h("input", { type: "time", value: tw[1], oninput: e => { d.time_window = [(d.time_window || tw)[0], e.target.value]; markDirty(); } })),
-      h("label", {}, "Any-day scan: next N days", h("input", { type: "number", min: 1, max: 365, value: d.within_days ?? 30,
+      h("label", {}, "Any-day scan: next N days (if release unknown)", h("input", { type: "number", min: 1, max: 365, value: d.within_days ?? 30,
         oninput: e => { d.within_days = num(e.target.value); markDirty(); } })),
     ));
 }
@@ -245,7 +245,8 @@ function card(r, i) {
   // any day
   const dows = new Set((r.days_of_week || []).map(x => String(x).slice(0, 3)));
   anyBox.append(h("div", { class: "row" },
-    h("label", {}, "Next N days", h("input", { type: "number", min: 1, max: 365, value: r.within_days ?? "", placeholder: String(d.within_days ?? 30),
+    h("label", {}, "Next N days (blank = match release)", h("input", { type: "number", min: 1, max: 365, value: r.within_days ?? "",
+      placeholder: r.release && r.release.days_ahead != null ? `${r.release.days_ahead} (matches release)` : String(d.within_days ?? 30),
       oninput: e => set("within_days", num(e.target.value)) })),
     h("label", { style: "flex:3" }, "Only these days (none = every day)",
       h("div", { class: "dows" }, DOWS.map(x => h("label", {},

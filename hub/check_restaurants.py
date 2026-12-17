@@ -113,11 +113,11 @@ def run_cycle(cfg: dict, state: dict, last_checked: dict[str, float]) -> int:
     now = dt.datetime.now(TZ)
     errors = 0
     for idx, r in enumerate(cfg.get("restaurants") or [], 1):
-        spec = {**defaults, **r}
-        if spec.get("active", True) is False or not spec.get("name"):
+        if r.get("active", True) is False or not r.get("name"):
             continue
-        name = spec["name"]
+        name = r["name"]
         prev = state.get(name, {})
+        spec = rel.effective_spec(defaults, r, prev.get("learned_release"), today())
         entry = dict(prev)
 
         release = spec.get("release") or prev.get("learned_release")

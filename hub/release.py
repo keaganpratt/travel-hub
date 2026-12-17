@@ -32,6 +32,33 @@ def open_time(release: dict, d: dt.date) -> dt.datetime | None:
     return dt.datetime.combine(day, dt.time(m // 60, m % 60), tz)
 
 
+def horizon_days(release: dict | None, start: dt.date) -> int | None:
+    """How many days ahead (from `start`) this restaurant has released tables, per its release rule."""
+    if not release:
+        return None
+    if release.get("days_ahead") is not None:
+        return int(release["days_ahead"])
+    if release.get("monthly_day"):
+        months = int(release.get("months_ahead", 1)) - (0 if start.day >= int(release["monthly_day"]) else 1)
+        y, mo = start.year, start.month + months + 1  # first day of the month after the last released one
+        while mo > 12:
+            mo -= 12
+            y += 1
+        return (dt.date(y, mo, 1) - dt.timedelta(days=1) - start).days
+    return None
+
+
+def effective_spec(defaults: dict, r: dict, learned: dict | None = None, start: dt.date | None = None) -> dict:
+    """Merge defaults into a restaurant entry. With no `within_days` of its own, an any-day scan
+    looks exactly as far ahead as the restaurant releases tables."""
+    spec = {**defaults, **r}
+    if "within_days" not in r and not r.get("dates"):
+        days = horizon_days(r.get("release") or learned, start or dt.date.today())
+        if days is not None:
+            spec["within_days"] = days
+    return spec
+
+
 def describe(release: dict) -> str:
     t = fmt_minutes(to_minutes(release.get("time", "00:00")))
     if release.get("days_ahead") is not None:
