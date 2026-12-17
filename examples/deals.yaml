@@ -1,0 +1,66 @@
+# Daily scan of points/travel blogs. A post is flagged when it mentions a deal keyword AND
+# one of your airlines/programs, places, or an airport on your flagged routes (codes are added
+# automatically from flights.yaml). Anything in always_include is flagged regardless.
+
+lookback_days: 3
+
+airlines:            # use specific phrases: plain "United" would also match "United States"
+  - United Airlines
+  - United miles
+  - MileagePlus
+  # - Delta
+  # - SkyMiles
+  # - American Airlines
+  # - AAdvantage
+  # - JetBlue
+  # - Southwest
+  # - Alaska Airlines
+  # - Chase Ultimate Rewards
+  # - Amex Membership Rewards
+
+places: []   # e.g. [Denver, Tokyo, Hawaii]
+
+keywords:
+  - award sale
+  - miles sale
+  - points sale
+  - award discount
+  - discounted award
+  - "% off"
+  - percent off
+  - half the miles
+  - fewer miles
+  - promo
+  - promotion
+  - flash sale
+  - fare sale
+  - error fare
+  - mistake fare
+  - transfer bonus
+  - bonus miles
+  - deal
+  - cheap flights
+
+always_include:
+  - error fare
+  - mistake fare
+
+# Newsletters in the hub's own inbox (set INBOX_USER / INBOX_PASSWORD secrets to turn on).
+# Emails from these senders only need a deal keyword to be flagged; others also need an airline/place match.
+inbox_trusted_senders:
+  - united.com
+  - thriftytraveler.com
+  - going.com
+  - scottscheapflights.com
+  - thepointsguy.com
+
+feeds:
+  - https://thepointsguy.com/feed/
+  - https://onemileatatime.com/feed/
+  - https://viewfromthewing.com/feed/
+  - https://frequentmiler.com/feed/
+  - https://www.doctorofcredit.com/feed/
+  - https://thriftytraveler.com/feed/
+  - https://www.theflightdeal.com/feed/
+  - https://upgradedpoints.com/feed/
+  - https://www.godsavethepoints.com/feed/

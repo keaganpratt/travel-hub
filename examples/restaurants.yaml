@@ -1,0 +1,58 @@
+# Restaurants to watch. Checked every couple of minutes (check_every_minutes below).
+# Always quote times ("19:00"). Dates are YYYY-MM-DD; ranges look like "2027-01-15..2027-01-18".
+#
+# Per restaurant:
+#   name:          anything you like (shown in alerts)
+#   platform:      resy | opentable | sevenrooms | page
+#   url:           the restaurant's booking page (alerts link here)
+#   dates:         specific days to watch. Leave out for an open scan of every day...
+#   within_days:   ...up to this many days ahead (open scan only; default 30)
+#   days_of_week:  optional filter, e.g. [Fri, Sat]
+#   time_window:   ["18:00", "21:30"]  earliest and latest seating you'd take
+#   party_size:    number of guests
+#   active:        false to pause without deleting
+#   release:       when new reservations drop, for a heads-up push before your dates open:
+#                    {days_ahead: 20, time: "09:00", tz: America/Chicago}    each day opens N days out
+#                    {monthly_day: 1, months_ahead: 1, time: "12:00"}        a whole month opens at once
+#                  On Resy the watcher also learns this by itself and tells you if config looks wrong.
+#   remind_minutes: how long before a drop to push the heads-up (default 30)
+#
+# platform: page  (restaurants with their own booking page) also takes:
+#   mode: text_absent | text_present | changed,  text: "sold out",  selector: optional CSS selector
+
+defaults:
+  party_size: 2
+  time_window: ["18:00", "21:30"]
+  within_days: 30
+  failure_alert_after: 6   # push a warning after this many failed checks in a row
+  check_every_minutes: 2   # OpenTable and page watchers default to 10
+
+restaurants:
+  # --- Examples: replace with your own, or set active: true ---
+  - name: Example Resy spot (open scan, weekends)
+    platform: resy
+    url: https://resy.com/cities/new-york-ny/venues/example-venue
+    days_of_week: [Fri, Sat]
+    time_window: ["19:00", "21:00"]
+    party_size: 2
+    active: false
+
+  - name: Example OpenTable spot (specific dates)
+    platform: opentable
+    url: https://www.opentable.com/r/example-restaurant-new-york
+    dates: ["2027-02-13", "2027-02-14"]
+    party_size: 4
+    active: false
+
+  - name: Example SevenRooms spot
+    platform: sevenrooms
+    url: https://www.sevenrooms.com/reservations/examplevenue
+    dates: ["2027-01-22..2027-01-24"]
+    active: false
+
+  - name: Example own-portal spot (waits for "sold out" to disappear)
+    platform: page
+    url: https://example-restaurant.com/reservations
+    mode: text_absent
+    text: "sold out"
+    active: false

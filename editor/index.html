@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travel hub · Restaurant watchlist</title>
+<script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e1dc; --accent:#b3261e; --ok:#1f7a3a; --chip:#f1efe9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:12px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .card.inactive { opacity:.6; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; margin-top:10px; align-items:flex-end; }
+  .row > label { flex:1; min-width:140px; }
+  label { display:block; font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  input, select { display:block; width:100%; margin-top:4px; padding:8px 10px; font:inherit; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  input[type=checkbox], input[type=radio] { display:inline; width:auto; margin:0 6px 0 0; }
+  .name { font-size:17px; font-weight:600; border:none; border-bottom:1px dashed var(--line); border-radius:0; padding:4px 0; margin:0; }
+  .top { display:flex; gap:10px; align-items:center; }
+  .top .name { flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 14px; cursor:pointer; color:var(--ink); }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.primary:disabled { opacity:.4; cursor:default; }
+  button.link { border:none; background:none; color:var(--accent); padding:4px 6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { background:var(--chip); border-radius:999px; padding:4px 6px 4px 12px; font-size:13px; display:inline-flex; align-items:center; gap:2px; }
+  .chip button { border:none; background:none; padding:0 6px; color:var(--muted); }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-top:4px; }
+  .seg button { border:none; border-radius:0; padding:7px 12px; }
+  .seg button.on { background:var(--ink); color:#fff; }
+  .dows { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .dows label { text-transform:none; font-weight:500; color:var(--ink); font-size:14px; border:1px solid var(--line); border-radius:8px; padding:5px 9px; cursor:pointer; }
+  details { margin-top:12px; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  .hint { color:var(--muted); font-size:13px; margin-top:6px; }
+  .toggle { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); white-space:nowrap; }
+  #status { font-size:13px; color:var(--muted); }
+  #status.err { color:var(--accent); } #status.ok { color:var(--ok); }
+  .settings input { margin-bottom:8px; }
+  .hidden { display:none !important; }
+  .err-text { color:var(--accent); font-size:13px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍽 Restaurant watchlist</h1>
+  <span id="status"></span>
+  <button id="settingsBtn">Settings</button>
+  <button id="saveBtn" class="primary" disabled>Save</button>
+</header>
+<main>
+  <section id="settings" class="card settings hidden">
+    <strong>Connect to your GitHub repo</strong>
+    <p class="hint">Use your <b>private</b> data repo (e.g. <code>you/travel-hub-private</code>), not the public code repo. Changes are saved to <code>config/restaurants.yaml</code> there and the watcher picks them up within a couple of minutes.</p>
+    <div class="row">
+      <label>Private repo (owner/name)<input id="repo" placeholder="yourname/travel-hub-private"></label>
+      <label>Branch<input id="branch" value="main"></label>
+    </div>
+    <label>Access token<input id="token" type="password" placeholder="github_pat_…"></label>
+    <label class="toggle" style="text-transform:none"><input type="checkbox" id="remember" checked> Remember on this device</label>
+    <p class="hint">Create a <b>fine-grained token</b> at GitHub → Settings → Developer settings → Fine-grained tokens. Give it access to <b>only the private repo</b>, with <b>Contents: Read and write</b>. Anyone who can use this browser can use a remembered token, so untick "Remember" on shared devices.</p>
+    <button id="connectBtn" class="primary">Connect &amp; load</button>
+  </section>
+
+  <section id="defaults" class="card hidden"></section>
+  <div id="list"></div>
+  <button id="addBtn" class="hidden">+ Add restaurant</button>
+</main>
+
+<script>
+const FILE = "config/restaurants.yaml";
+const HEADER = `# Restaurants to watch. Edited with editor/index.html (comments here are regenerated on save).
+# Field reference: see README.md. Times are "HH:MM" (24h). Dates are "YYYY-MM-DD" or "start..end".
+`;
+const DOWS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const $ = (s, el = document) => el.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "checked" || k === "value" || k === "disabled") el[k] = v;
+    else if (v !== undefined && v !== null && v !== false) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+};
+
+let cfg = null, sha = null, dirty = false;
+
+// ---------- settings ----------
+const store = () => ($("#remember").checked ? localStorage : sessionStorage);
+function loadSettings() {
+  const s = JSON.parse(localStorage.getItem("hubSettings") || sessionStorage.getItem("hubSettings") || "{}");
+  $("#repo").value = s.repo || ""; $("#branch").value = s.branch || "main"; $("#token").value = s.token || "";
+  return s;
+}
+function saveSettings() {
+  const s = { repo: $("#repo").value.trim(), branch: $("#branch").value.trim() || "main", token: $("#token").value.trim() };
+  localStorage.removeItem("hubSettings"); sessionStorage.removeItem("hubSettings");
+  store().setItem("hubSettings", JSON.stringify(s));
+  return s;
+}
+function status(msg, kind = "") { const el = $("#status"); el.textContent = msg; el.className = kind; }
+function markDirty() { dirty = true; $("#saveBtn").disabled = false; status("Unsaved changes"); }
+
+// ---------- GitHub ----------
+async function gh(path, opts = {}) {
+  const s = saveSettings();
+  const res = await fetch(`https://api.github.com/repos/${s.repo}/${path}`, {
+    ...opts,
+    headers: { Authorization: `Bearer ${s.token}`, Accept: "application/vnd.github+json", ...(opts.headers || {}) },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body.message || res.statusText); err.status = res.status; throw err;
+  }
+  return res.json();
+}
+const b64decode = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), c => c.charCodeAt(0)));
+const b64encode = str => { let bin = ""; new TextEncoder().encode(str).forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
+
+async function load() {
+  const s = saveSettings();
+  if (!s.repo || !s.token) { $("#settings").classList.remove("hidden"); status("Connect your repo to start"); return; }
+  status("Loading…");
+  try {
+    const file = await gh(`contents/${FILE}?ref=${encodeURIComponent(s.branch)}`);
+    sha = file.sha;
+    cfg = jsyaml.load(b64decode(file.content), { schema: jsyaml.JSON_SCHEMA }) || {};
+    cfg.defaults = cfg.defaults || {}; cfg.restaurants = cfg.restaurants || [];
+    $("#settings").classList.add("hidden");
+    dirty = false; $("#saveBtn").disabled = true;
+    render(); status(`Loaded ${cfg.restaurants.length} restaurant(s)`, "ok");
+  } catch (e) {
+    $("#settings").classList.remove("hidden");
+    status(e.status === 401 ? "Token rejected: check it in Settings" : e.status === 404 ? "Repo or file not found: check Settings" : `Load failed: ${e.message}`, "err");
+  }
+}
+
+async function save() {
+  const problems = validate();
+  if (problems.length) { status(problems[0], "err"); render(); return; }
+  const text = HEADER + "\n" + jsyaml.dump(clean(cfg), { lineWidth: 120, forceQuotes: true, quotingType: '"', noRefs: true });
+  status("Saving…"); $("#saveBtn").disabled = true;
+  try {
+    const s = saveSettings();
+    const res = await gh(`contents/${FILE}`, { method: "PUT", body: JSON.stringify({
+      message: "Update restaurant watchlist (editor)", content: b64encode(text), sha, branch: s.branch }) });
+    sha = res.content.sha; dirty = false; status("Saved ✓ The watcher picks this up within a couple of minutes", "ok");
+  } catch (e) {
+    $("#saveBtn").disabled = false;
+    status(e.status === 409 ? "File changed elsewhere: reload the page and redo your edit" : `Save failed: ${e.message}`, "err");
+  }
+}
+
+// ---------- data helpers ----------
+function platformFromUrl(url) {
+  if (/resy\.com/.test(url)) return "resy";
+  if (/opentable\./.test(url)) return "opentable";
+  if (/sevenrooms\.com/.test(url)) return "sevenrooms";
+  return url ? "page" : "";
+}
+function clean(c) {
+  const out = JSON.parse(JSON.stringify(c));
+  for (const r of out.restaurants) {
+    for (const k of Object.keys(r)) if (r[k] === "" || r[k] === null || (Array.isArray(r[k]) && !r[k].length)) delete r[k];
+    if (r.release) {
+      for (const k of Object.keys(r.release)) if (r.release[k] === "" || r.release[k] === null) delete r.release[k];
+      if (r.release.days_ahead === undefined && r.release.monthly_day === undefined) delete r.release;
+    }
+  }
+  return out;
+}
+function validate() {
+  const errs = [];
+  cfg.restaurants.forEach((r, i) => {
+    r._errors = [];
+    if (!r.name) r._errors.push("Needs a name");
+    if (!r.url && !r.venue_id) r._errors.push("Needs a booking page URL");
+    const tw = r.time_window;
+    if (tw && tw[0] && tw[1] && tw[0] >= tw[1]) r._errors.push("Earliest time must be before latest time");
+    if (r._mode === "dates" && !(r.dates || []).length) r._errors.push("Add at least one date, or switch to Any day");
+    if (r.platform === "page" && r.mode !== "changed" && !r.text) r._errors.push("Page watcher needs the text to look for");
+    if (r._errors.length) errs.push(`${r.name || "Restaurant " + (i + 1)}: ${r._errors[0]}`);
+  });
+  return errs;
+}
+const num = v => (v === "" || v == null ? undefined : Number(v));
+const fmtDate = s => { const d = new Date(s + "T12:00:00"); return isNaN(d) ? s : d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); };
+const fmtChip = s => s.includes("..") ? s.split("..").map(fmtDate).join(" – ") : fmtDate(s);
+
+// ---------- rendering ----------
+function render() {
+  renderDefaults();
+  const list = $("#list"); list.replaceChildren();
+  cfg.restaurants.forEach((r, i) => list.append(card(r, i)));
+  $("#addBtn").classList.remove("hidden");
+  // the clean() before save strips UI-only keys
+}
+
+function renderDefaults() {
+  const d = cfg.defaults, tw = d.time_window || ["18:00", "21:30"];
+  const el = $("#defaults"); el.classList.remove("hidden");
+  el.replaceChildren(
+    h("strong", {}, "Defaults"), h("div", { class: "hint" }, "Used by any restaurant that doesn't set its own value."),
+    h("div", { class: "row" },
+      h("label", {}, "Party size", h("input", { type: "number", min: 1, max: 20, value: d.party_size ?? 2,
+        oninput: e => { d.party_size = num(e.target.value); markDirty(); } })),
+      h("label", {}, "Earliest", h("input", { type: "time", value: tw[0], oninput: e => { d.time_window = [e.target.value, (d.time_window || tw)[1]]; markDirty(); } })),
+      h("label", {}, "Latest", h("input", { type: "time", value: tw[1], oninput: e => { d.time_window = [(d.time_window || tw)[0], e.target.value]; markDirty(); } })),
+      h("label", {}, "Any-day scan: next N days", h("input", { type: "number", min: 1, max: 365, value: d.within_days ?? 30,
+        oninput: e => { d.within_days = num(e.target.value); markDirty(); } })),
+    ));
+}
+
+function card(r, i) {
+  r._mode = r._mode || (r.dates && r.dates.length ? "dates" : "any");
+  const d = cfg.defaults, active = r.active !== false;
+  const tw = r.time_window || d.time_window || ["18:00", "21:30"];
+  const set = (k, v) => { if (v === undefined || v === "") delete r[k]; else r[k] = v; markDirty(); };
+  const rerender = () => { $("#list").children[i].replaceWith(card(r, i)); };
+
+  const datesBox = h("div", { class: r._mode === "dates" ? "" : "hidden" });
+  const anyBox = h("div", { class: r._mode === "any" ? "" : "hidden" });
+
+  // specific dates
+  const dFrom = h("input", { type: "date" }), dTo = h("input", { type: "date" });
+  const chips = h("div", { class: "chips" }, (r.dates || []).map((s, j) =>
+    h("span", { class: "chip" }, fmtChip(String(s)), h("button", { title: "Remove", onclick: () => { r.dates.splice(j, 1); markDirty(); rerender(); } }, "×"))));
+  datesBox.append(
+    h("div", { class: "row" },
+      h("label", {}, "Date (or range start)", dFrom),
+      h("label", {}, "Range end (optional)", dTo),
+      h("button", { onclick: () => {
+        if (!dFrom.value) return;
+        const v = dTo.value && dTo.value > dFrom.value ? `${dFrom.value}..${dTo.value}` : dFrom.value;
+        r.dates = [...(r.dates || []), v].sort(); markDirty(); rerender();
+      } }, "Add")),
+    chips);
+
+  // any day
+  const dows = new Set((r.days_of_week || []).map(x => String(x).slice(0, 3)));
+  anyBox.append(h("div", { class: "row" },
+    h("label", {}, "Next N days", h("input", { type: "number", min: 1, max: 365, value: r.within_days ?? "", placeholder: String(d.within_days ?? 30),
+      oninput: e => set("within_days", num(e.target.value)) })),
+    h("label", { style: "flex:3" }, "Only these days (none = every day)",
+      h("div", { class: "dows" }, DOWS.map(x => h("label", {},
+        h("input", { type: "checkbox", checked: dows.has(x), onchange: e => {
+          e.target.checked ? dows.add(x) : dows.delete(x);
+          set("days_of_week", DOWS.filter(y => dows.has(y)));
+        } }), x))))));
+
+  const modeBtn = (m, label) => h("button", { class: r._mode === m ? "on" : "", onclick: () => {
+    r._mode = m;
+    if (m === "any") delete r.dates; else { delete r.within_days; delete r.days_of_week; }
+    markDirty(); rerender();
+  } }, label);
+
+  const rel = r.release || {};
+  const setRel = (k, v) => { r.release = { ...(r.release || {}) }; if (v === undefined || v === "") delete r.release[k]; else r.release[k] = v; markDirty(); };
+  const isPage = r.platform === "page";
+
+  const el = h("section", { class: "card" + (active ? "" : " inactive") },
+    h("div", { class: "top" },
+      h("input", { class: "name", value: r.name || "", placeholder: "Restaurant name", oninput: e => set("name", e.target.value) }),
+      h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: active, onchange: e => {
+        if (e.target.checked) delete r.active; else r.active = false; markDirty(); el.classList.toggle("inactive", !e.target.checked); } }), "Watching"),
+      h("button", { class: "link", onclick: () => { if (confirm(`Remove ${r.name || "this restaurant"}?`)) { cfg.restaurants.splice(i, 1); markDirty(); render(); } } }, "Remove")),
+    h("div", { class: "row" },
+      h("label", { style: "flex:3" }, "Booking page URL", h("input", { value: r.url || "", placeholder: "https://resy.com/cities/…/venues/…",
+        onchange: e => { set("url", e.target.value.trim()); const p = platformFromUrl(r.url); if (p && p !== r.platform) { r.platform = p; rerender(); } } })),
+      h("label", {}, "Platform", h("select", { onchange: e => { set("platform", e.target.value); rerender(); } },
+        ["resy", "opentable", "sevenrooms", "page"].map(p => h("option", { value: p, selected: (r.platform || "resy") === p ? "" : null }, p))))),
+    h("div", { class: "row" + (isPage ? " hidden" : "") },
+      h("label", {}, "Party size", h("input", { type: "number", min: 1, max: 20, value: r.party_size ?? "", placeholder: String(d.party_size ?? 2),
+        oninput: e => set("party_size", num(e.target.value)) })),
+      h("label", {}, "Earliest time", h("input", { type: "time", value: tw[0], oninput: e => set("time_window", [e.target.value, (r.time_window || tw)[1]]) })),
+      h("label", {}, "Latest time", h("input", { type: "time", value: tw[1], oninput: e => set("time_window", [(r.time_window || tw)[0], e.target.value]) }))),
+    h("div", { class: isPage ? "hidden" : "", style: "margin-top:12px" },
+      h("label", {}, "Which days"), h("div", { class: "seg" }, modeBtn("any", "Any day"), modeBtn("dates", "Specific dates"))),
+    isPage ? null : datesBox, isPage ? null : anyBox,
+    isPage ? h("div", { class: "row" },
+      h("label", {}, "Alert when", h("select", { onchange: e => set("mode", e.target.value) },
+        [["text_absent", "text disappears"], ["text_present", "text appears"], ["changed", "page changes"]].map(([v, t]) =>
+          h("option", { value: v, selected: (r.mode || "text_absent") === v ? "" : null }, t)))),
+      h("label", { style: "flex:2" }, "Text", h("input", { value: r.text || "", placeholder: "sold out", oninput: e => set("text", e.target.value) }))) : null,
+    h("details", {},
+      h("summary", {}, "Release time & advanced"),
+      h("div", { class: "row" },
+        h("label", {}, "New days open N days ahead", h("input", { type: "number", min: 0, value: rel.days_ahead ?? "", oninput: e => setRel("days_ahead", num(e.target.value)) })),
+        h("label", {}, "At (time)", h("input", { type: "time", value: rel.time || "", oninput: e => setRel("time", e.target.value) })),
+        h("label", {}, "Time zone", h("input", { value: rel.tz || "", placeholder: "America/Chicago", oninput: e => setRel("tz", e.target.value.trim()) }))),
+      h("div", { class: "row" },
+        h("label", {}, "Remind me (minutes before)", h("input", { type: "number", min: 5, value: r.remind_minutes ?? "", placeholder: "30", oninput: e => set("remind_minutes", num(e.target.value)) })),
+        h("label", {}, "Resy venue ID (optional)", h("input", { value: r.venue_id ?? "", oninput: e => set("venue_id", num(e.target.value)) }))),
+      h("div", { class: "hint" }, rel.note ? `Note: ${rel.note}` : "Leave blank if unknown: on Resy the watcher works it out and tells you.")),
+    (r._errors || []).length ? h("div", { class: "err-text" }, r._errors.join(" · ")) : null,
+  );
+  return el;
+}
+
+// UI-only keys must not be saved
+const _clean = clean;
+clean = c => { const out = _clean(c); out.restaurants.forEach(r => { delete r._mode; delete r._errors; }); return out; };
+
+// ---------- wiring ----------
+$("#settingsBtn").onclick = () => $("#settings").classList.toggle("hidden");
+$("#connectBtn").onclick = load;
+$("#saveBtn").onclick = save;
+$("#addBtn").onclick = () => {
+  cfg.restaurants.push({ name: "", platform: "resy", url: "", _mode: "any" });
+  markDirty(); render(); $("#list").lastElementChild.querySelector(".name").focus();
+};
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+loadSettings();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# Routes you've flagged. Checked once a day; nothing is searched until you add a route here.
+#
+#   name:              anything you like
+#   from / to:         airport codes; list several to compare, e.g. "JFK,LGA,EWR"
+#   depart / return:   YYYY-MM-DD (leave out return for one-way)
+#   adults:            default 1
+#   cabin:             economy | premium | business | first
+#   max_stops:         any | nonstop | 1 | 2
+#   airlines:          optional, e.g. [UA] to only consider United
+#   alert_below:       push when the price drops to or under this (USD)
+#   alert_change_pct:  push when the price moves this % either way since the last alert (default 15)
+#   explore:           weekly "ways to save" check (±1 day, two one-ways). Uses 6 searches. Default true
+#   min_savings:       only suggest changes that save at least this much (default 20)
+#   award_points / award_fees:  optional points price you've seen; alerts show cents-per-point vs cash
+#   active:            false to pause
+#
+# Free SerpApi = 100 searches/month. Each route uses ~30/month for daily checks, plus ~26 with explore.
+# Rough guide: 3 routes without explore, or 1-2 with it.
+
+budget:
+  monthly_search_limit: 95
+
+routes:
+  - name: Example - NYC to Denver, MLK weekend
+    from: "JFK,LGA,EWR"
+    to: DEN
+    depart: 2027-01-15
+    return: 2027-01-18
+    adults: 1
+    cabin: economy
+    max_stops: 1
+    alert_below: 300
+    alert_change_pct: 15
+    explore: true
+    award_points: 25000
+    award_fees: 11.20
+    active: false

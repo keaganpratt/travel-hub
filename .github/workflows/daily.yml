@@ -1,0 +1,84 @@
+name: Daily flights & deals
+
+# Reads routes/deal settings from the PRIVATE repo and saves price history, deals and
+# STATUS.md back there. Logs here stay generic (HUB_PUBLIC_LOGS=1) because this repo is public.
+
+on:
+  schedule:
+    - cron: "0 13 * * *"   # 13:00 UTC = 7am Central in winter, 8am in summer
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print alerts instead of sending them (details only show if you also untick public logs)"
+        type: boolean
+        default: false
+      explore_now:
+        description: "Run the 'ways to save' check now for every route"
+        type: boolean
+        default: false
+      public_logs:
+        description: "Hide route and deal details in this run's log (keep ticked: the log is public)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      EXPLORE_NOW: ${{ inputs.explore_now && '1' || '0' }}
+      HUB_PUBLIC_LOGS: ${{ (github.event_name == 'schedule' || inputs.public_logs) && '1' || '0' }}
+      HUB_CONFIG_DIR: private/config
+      HUB_DATA_DIR: private/data
+      HUB_STATUS_PATH: private/STATUS.md
+      HUB_TZ: America/Chicago
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+      SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+      INBOX_USER: ${{ secrets.INBOX_USER }}
+      INBOX_PASSWORD: ${{ secrets.INBOX_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out private data
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PRIVATE_REPO || format('{0}/travel-hub-private', github.repository_owner) }}
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -q -r requirements.txt
+
+      - name: Flight prices
+        run: python -m hub.check_flights
+        continue-on-error: true
+
+      - name: Deals feed
+        run: python -m hub.check_deals
+        continue-on-error: true
+
+      - name: Status page
+        run: python -m hub.status
+
+      - name: Save history to private repo
+        if: ${{ !inputs.dry_run }}
+        working-directory: private
+        run: |
+          git config user.name "travel-hub-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p data
+          git add data STATUS.md
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Daily update $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done
+          exit 1
